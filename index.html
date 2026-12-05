@@ -15,6 +15,7 @@
       --soft: #f0f3f6;
       --green: #12b981;
       --forecast: #3868df;
+      --market: #ca9500;
       font: 15px/1.45 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
       color: var(--ink);
       background: #fff;
@@ -51,12 +52,17 @@
     .tip { position: absolute; pointer-events: none; z-index: 1; background: white; padding: 9px 13px; border: 1px solid #e0e5eb; border-radius: 9px; box-shadow: 0 4px 16px #13223815; }
     .tip span { display: block; color: var(--muted); font-size: 12px; }
     .tip strong { display: block; font-size: 16px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .tip .market-price { color: #806000; }
     .chart-footer, .legend, .legend span { display: flex; align-items: center; }
     .chart-footer { justify-content: space-between; gap: 8px 18px; flex-wrap: wrap; padding: 10px 0 17px; }
-    .legend { gap: 18px; color: var(--muted); font-size: 13px; }
+    .legend { gap: 8px 18px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
     .legend span { gap: 6px; }
     .legend i { width: 21px; border-top: 3px solid var(--green); }
     .legend .forecast-key { border-top: 3px dashed var(--forecast); }
+    .legend .market-key { border-color: var(--market); }
+    .market-feed { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; padding: 0 0 13px; font-size: 12px; color: var(--muted); }
+    .market-feed button { border: 0; background: transparent; padding: 2px 0; color: #254fa9; font-weight: 600; }
+    .market-feed button:disabled { color: var(--muted); }
     .range-note { margin: 0; }
     .points { margin: 22px 0; }
     .points h2 { font-size: 16px; }
@@ -90,8 +96,8 @@
       .points { margin: 16px 0; }
     }
     @media (max-width: 420px) {
-      .ranges { width: 100%; }
-      .ranges button { flex: 1 1 auto; }
+      .ranges { width: 100%; flex-wrap: wrap; }
+      .ranges button { flex: 1 1 auto; padding-inline: 8px; }
       #spot { font-size: 30px; }
       .metrics { grid-template-columns: 1fr; gap: 9px; }
       .metrics div, .metrics div:first-child { display: flex; justify-content: space-between; align-items: baseline; border: 0; padding: 0; }
@@ -105,7 +111,7 @@
       <div>
         <div class="asset"><h1>Bitcoin</h1><span class="pair">BTC / PLN</span></div>
         <strong id="spot">273 883,44 zł</strong>
-        <p class="metadata">Ostatnia cena w rekonstrukcji · <time datetime="2026-11-13">13.11.2026</time></p>
+        <p class="metadata" id="spotCaption">Ostatnia cena w rekonstrukcji · 13.11.2026</p>
       </div>
       <div class="model-select">
         <label for="scenario">Scenariusz prognozy</label>
@@ -123,21 +129,23 @@
           <p id="period" class="period" aria-live="polite"></p>
         </div>
         <div class="ranges" role="group" aria-label="Zakres wokół początku prognozy">
+          <button type="button" data-range="compare" aria-pressed="true">Porównaj</button>
           <button type="button" data-range="1" aria-pressed="false">1Y</button>
           <button type="button" data-range="3" aria-pressed="false">3Y</button>
           <button type="button" data-range="5" aria-pressed="false">5Y</button>
           <button type="button" data-range="10" aria-pressed="false">10Y</button>
-          <button type="button" data-range="all" aria-pressed="true">Wszystko</button>
+          <button type="button" data-range="all" aria-pressed="false">Wszystko</button>
         </div>
       </div>
       <div class="chart">
         <canvas id="chart" tabindex="0" role="img" aria-label="Wykres ceny bitcoina w złotych" aria-describedby="period chartHelp">Wykres ceny bitcoina. Wartości dla wybranego scenariusza znajdują się pod wykresem.</canvas>
-        <div id="tip" class="tip" hidden><span id="tipDate"></span><strong id="tipPrice"></strong></div>
+        <div id="tip" class="tip" hidden><span id="tipDate"></span><strong id="tipPrice"></strong><strong id="tipMarket" class="market-price" hidden></strong></div>
       </div>
       <div class="chart-footer">
-        <div class="legend"><span><i></i>Historia</span><span id="forecastLegend"><i class="forecast-key"></i>Prognoza</span></div>
+        <div class="legend"><span><i></i>Historia</span><span id="forecastLegend"><i class="forecast-key"></i>Prognoza</span><span><i class="market-key"></i>Notowania</span></div>
         <p id="rangeNote" class="range-note"></p>
       </div>
+      <div class="market-feed"><span id="marketStatus" role="status">Pobieranie notowań BTC/USD z Bitstamp…</span><button type="button" id="refreshMarket">Odśwież notowania</button></div>
       <p class="sr" id="chartHelp">Wskaż dzień, aby odczytać cenę. Strzałki w lewo i w prawo zmieniają datę. Wciśnij Escape, aby zamknąć odczyt. Przeciągaj, aby przesunąć wykres. Kółko myszy lub dwa palce zmieniają powiększenie.</p>
       <p class="sr" id="keyboardPrice" role="status"></p>
     </section>
@@ -158,7 +166,7 @@
           <label><input id="upper" type="checkbox"> Górna granica kanału</label>
           <label><input id="lower" type="checkbox"> Dolne wsparcie</label>
         </div>
-        <p>Historia do 13 listopada 2026 r. to przybliżona rekonstrukcja z wybranych punktów w USD. Późniejsze ceny są symulacją. Jeden wybrany kurs USD/PLN przelicza cały wykres.</p>
+        <p>Zielona historia do 13 listopada 2026 r. jest przybliżoną rekonstrukcją, a niebieska linia pokazuje wybrany scenariusz. Żółte notowania BTC/USD pochodzą z Bitstamp. Każdy punkt odpowiada zamknięciu doby UTC lub ostatniej dostępnej cenie w bieżącym dniu. Ten sam ustawiony kurs USD/PLN przelicza wszystkie trzy serie.</p>
         <p>Model zakłada 1064 dni od dołka do szczytu i 364 dni od szczytu do dołka, łącznie 1428 dni. Granice kanału są ręcznie dobrane.</p>
         <p>Wskaż lub dotknij linii, żeby odczytać cenę. Przeciągnij, żeby przesunąć widok. Powiększenie zmienisz kółkiem myszy lub dwoma palcami.</p>
       </div>
@@ -273,7 +281,13 @@
         const date = new Date(cut);
         return date.setUTCFullYear(date.getUTCFullYear() + years);
       };
-      const maxExtent = Math.max(endTime, yearFromCut(10));
+      const warsawDate = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit'
+      });
+      const dayInWarsaw = time => dt(warsawDate.format(time));
+      let todayTime = dayInWarsaw(Date.now());
+      let maxExtent = Math.max(endTime, yearFromCut(10), todayTime);
+      let marketPoints = [];
       let viewA = startTime, viewB = endTime;
 
       function valAt(t, series) {
@@ -361,6 +375,19 @@
 
       function drawDateAxis(plot, xAt) {
         const availableLabels = Math.max(2, Math.floor(plot.width / 80));
+        if (viewB - viewA < 100 * DAY) {
+          ctx.fillStyle = '#68758b';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const rawDays = (viewB - viewA) / DAY / availableLabels;
+          const spacing = [1, 2, 4, 7, 14, 28, 56].find(value => value >= rawDays) * DAY;
+          const labels = new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+          for (let t = Math.ceil(viewA / spacing) * spacing; t <= viewB; t += spacing) {
+            const x = xAt(t), label = labels.format(t), half = ctx.measureText(label).width / 2;
+            if (x - half >= plot.left && x + half <= plot.right) ctx.fillText(label, x, plot.bottom + 22);
+          }
+          return;
+        }
         const months = (viewB - viewA) / (30.4375 * DAY);
         const step = [1, 2, 3, 6, 12, 24, 36, 60, 120].find(n => n >= months / availableLabels) || 120;
         const start = new Date(viewA);
@@ -385,6 +412,46 @@
       const palette = getComputedStyle(document.documentElement);
       const historyColor = palette.getPropertyValue('--green').trim();
       const forecastColor = palette.getPropertyValue('--forecast').trim();
+      const marketColor = palette.getPropertyValue('--market').trim() || '#cf9900';
+
+      function visibleMarketRuns() {
+        const runs = [];
+        let run = [];
+        for (const point of marketPoints) {
+          // Include one day beyond each edge to clip the line within a trading day.
+          if (point[0] < viewA - DAY) continue;
+          if (point[0] > viewB + DAY) break;
+          if (run.length && point[0] - run[run.length - 1][0] !== DAY) {
+            runs.push(visiblePoints(run));
+            run = [];
+          }
+          run.push(point);
+        }
+        if (run.length) runs.push(visiblePoints(run));
+        return runs.filter(points => points.length);
+      }
+
+      function drawTodayLine(plot, xAt) {
+        if (todayTime < viewA || todayTime > viewB) return;
+        const x = xAt(todayTime);
+        ctx.save();
+        ctx.strokeStyle = '#7d8798';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x, plot.top);
+        ctx.lineTo(x, plot.bottom);
+        ctx.stroke();
+        ctx.font = '600 11px system-ui, sans-serif';
+        const label = plot.width >= 360 ? 'Dziś · ' + formatDate(todayTime) : 'Dziś';
+        const width = ctx.measureText(label).width;
+        const labelX = x + width + 8 <= plot.right ? x + 5 : Math.max(plot.left, x - width - 5);
+        ctx.fillStyle = '#4d596c';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(label, labelX, plot.top);
+        ctx.restore();
+      }
 
       function drawChart(hoverTime) {
         const plot = layout();
@@ -397,11 +464,13 @@
         const forecastPoints = forecastControl.checked ? visiblePoints(future) : [];
         const upperPoints = upperControl.checked ? channelPoints(upper, dt('2017-12-01')) : [];
         const lowerPoints = lowerControl.checked ? channelPoints(lower, dt('2018-12-01')) : [];
-        const prices = [...historyPoints, ...forecastPoints, ...upperPoints, ...lowerPoints].map(p => p[1] * fx);
+        const marketRuns = visibleMarketRuns();
+        const prices = [...historyPoints, ...forecastPoints, ...upperPoints, ...lowerPoints, ...marketRuns.flat()].map(p => p[1] * fx);
         drawDateAxis(plot, xAt);
         if (!prices.length) {
           ctx.textAlign = 'center';
           ctx.fillText('Brak danych w tym zakresie', plot.left + plot.width / 2, plot.top + plot.height / 2);
+          drawTodayLine(plot, xAt);
           ctx.restore();
           return null;
         }
@@ -464,14 +533,39 @@
           ctx.fillStyle = gradient;
           ctx.fill();
         }
+        drawTodayLine(plot, xAt);
         stroke(upperPoints, '#dc6972', 1.5, [6, 5]);
         stroke(lowerPoints, '#dc6972', 1.5, [6, 5]);
         stroke(historyPoints, historyColor, 2.2, []);
         stroke(forecastPoints, forecastColor, 2.2, [5, 3.5]);
-        const hoveredPrice = hoverTime >= viewA && hoverTime <= viewB ? priceAt(hoverTime) : null;
+        if (marketPoints[0]?.[0] === cut && cut >= viewA && cut <= viewB) {
+          const modelStart = hist[hist.length - 1];
+          if (modelStart[1] !== marketPoints[0][1]) {
+            ctx.save();
+            ctx.globalAlpha = 0.6;
+            stroke([modelStart, marketPoints[0]], marketColor, 1, [2, 3]);
+            ctx.restore();
+          }
+        }
+        const latestMarketTime = marketPoints[marketPoints.length - 1]?.[0];
+        for (const points of marketRuns) {
+          stroke(points, marketColor, 2.5, []);
+          const [time, price] = points[points.length - 1];
+          if (points.length === 1 || time === latestMarketTime) {
+            ctx.beginPath();
+            ctx.arc(xAt(time), yAt(price * fx), 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = marketColor;
+            ctx.fill();
+          }
+        }
+        const inView = hoverTime != null && hoverTime >= viewA && hoverTime <= viewB;
+        const hoveredPrice = inView ? priceAt(hoverTime) : null;
+        const hoverDay = Math.floor(hoverTime / DAY) * DAY;
+        const quote = inView ? marketPoints.find(([time]) => time === hoverDay) : null;
+        const marketPrice = quote ? quote[1] * fx : null;
         let hover = null;
-        if (hoveredPrice !== null) {
-          hover = { x: xAt(hoverTime), y: yAt(hoveredPrice), price: hoveredPrice };
+        if (hoveredPrice !== null || marketPrice !== null) {
+          hover = { x: xAt(hoverTime), y: yAt(marketPrice ?? hoveredPrice), price: hoveredPrice, marketPrice };
           ctx.strokeStyle = '#83958f';
           ctx.lineWidth = 1;
           ctx.setLineDash([3, 4]);
@@ -506,8 +600,12 @@
         const hovered = drawChart(hoverTime);
         tip.hidden = !hovered;
         if (!hovered) return;
-        byId('tipDate').textContent = formatDate(hoverTime) + (hoverTime <= cut ? ' · Historia' : ' · Prognoza');
-        byId('tipPrice').textContent = formatPrice(hovered.price);
+        byId('tipDate').textContent = formatDate(hoverTime);
+        const modelPrice = byId('tipPrice'), actualPrice = byId('tipMarket');
+        modelPrice.hidden = hovered.price == null;
+        modelPrice.textContent = modelPrice.hidden ? '' : (hoverTime <= cut ? 'Historia · ' : 'Prognoza · ') + formatPrice(hovered.price);
+        actualPrice.hidden = hovered.marketPrice == null;
+        actualPrice.textContent = actualPrice.hidden ? '' : 'Notowania · ' + formatPrice(hovered.marketPrice);
         const maxX = c.clientWidth - tip.offsetWidth;
         const x = hovered.x + 14 < maxX ? hovered.x + 14 : hovered.x - tip.offsetWidth - 14;
         tip.style.left = Math.max(0, Math.min(maxX, x)) + 'px';
@@ -523,8 +621,15 @@
       }
       function selectRange(key) {
         const all = key === 'all';
-        viewA = all ? startTime : yearFromCut(-Number(key));
-        viewB = all ? endTime : yearFromCut(Number(key));
+        if (key === 'compare') {
+          const days = Math.max(1, Math.ceil((todayTime - cut) / DAY));
+          const margin = Math.max(4, Math.ceil(days / 4)) * DAY;
+          viewA = Math.max(startTime, cut - margin);
+          viewB = Math.min(maxExtent, Math.max(cut, todayTime) + margin);
+        } else {
+          viewA = all ? startTime : yearFromCut(-Number(key));
+          viewB = all ? Math.max(endTime, todayTime) : yearFromCut(Number(key));
+        }
         for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.range === key));
         hoverTime = null;
         updatePeriod();
@@ -533,7 +638,10 @@
       for (const button of buttons) button.addEventListener('click', () => selectRange(button.dataset.range));
 
       function updatePrices() {
-        byId('spot').textContent = formatPrice(hist[hist.length - 1][1] * fx);
+        const last = marketPoints.at(-1);
+        byId('spot').textContent = formatPrice((last ?? hist.at(-1))[1] * fx);
+        byId('spotCaption').textContent = last ? 'Ostatnie notowanie · Bitstamp · ' + formatDate(last[0])
+          : 'Ostatnia cena w rekonstrukcji · ' + formatDate(cut);
         for (const [id, date] of [['low27', '2027-04-01'], ['peak29', '2029-09-01'], ['peak33', '2033-10-01']]) {
           byId(id).textContent = formatPrice(valAt(dt(date), future) * fx);
         }
@@ -585,7 +693,7 @@
         draw();
       }
       function setViewport(start, span) {
-        span = Math.max(120 * DAY, Math.min(maxExtent - startTime, span));
+        span = Math.max(7 * DAY, Math.min(maxExtent - startTime, span));
         const nextStart = Math.max(startTime, Math.min(maxExtent - span, start));
         if (viewA === nextStart && viewB === nextStart + span) return;
         viewA = nextStart;
@@ -596,7 +704,7 @@
         draw();
       }
       function zoomAt(anchor, ratio, span) {
-        const limited = Math.max(120 * DAY, Math.min(maxExtent - startTime, span));
+        const limited = Math.max(7 * DAY, Math.min(maxExtent - startTime, span));
         setViewport(anchor - limited * ratio, limited);
       }
       const pointers = new Map();
@@ -665,7 +773,7 @@
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
         const first = Math.max(viewA, startTime);
-        const last = Math.min(viewB, forecastControl.checked ? endTime : cut);
+        const last = Math.min(viewB, Math.max(forecastControl.checked ? endTime : cut, marketPoints.at(-1)?.[0] ?? cut));
         if (last < first) return;
         const previous = hoverTime ?? Math.max(first, Math.min(cut, last));
         let next = previous + (event.key === 'ArrowLeft' ? -DAY : DAY);
@@ -673,13 +781,145 @@
         if (event.key === 'End') next = last;
         hoverTime = Math.min(last, Math.max(first, next));
         draw();
-        byId('keyboardPrice').textContent = byId('tipDate').textContent + ' · ' + byId('tipPrice').textContent;
+        byId('keyboardPrice').textContent = tip.hidden ? '' : tip.innerText;
       });
       c.addEventListener('blur', () => { hoverTime = null; draw(); });
+      // Starting copy of the public BTC/USD daily closes and the latest trade from Bitstamp.
+      const bundledQuotes = {"source":"Bitstamp","points":[[1794528000000,68225.9],[1794614400000,64113.69],[1794700800000,65312.48],[1794787200000,64821.9],[1794873600000,64877.24],[1794960000000,62976.18],[1795046400000,61914.05],[1795132800000,58813.83],[1795219200000,60078.34],[1795305600000,61169.55],[1795392000000,61209.32],[1795478400000,59743.5],[1795564800000,60382.11],[1795651200000,60492.37],[1795737600000,59872.5],[1795824000000,59317.99],[1795910400000,59942.1],[1795996800000,59539.14],[1796083200000,59625.05],[1796169600000,58862.98],[1796256000000,52758.53],[1796342400000,45413.76],[1796428800000,42250]],"asOf":1796474142000};
+      const marketKey = 'btc-pln:bitstamp:daily:2026-11-13:v1';
+      const refreshButton = byId('refreshMarket');
+      const marketStatus = byId('marketStatus');
+      const updateInterval = 10 * 60 * 1000;
+      let lastAttempt = 0, quoteAsOf = 0;
+
+      function applyCopy(copy) {
+        if (!copy || copy.source !== 'Bitstamp' || !Array.isArray(copy.points) || !Number.isFinite(copy.asOf)) return;
+        const merged = new Map(marketPoints);
+        for (const point of copy.points) {
+          if (!Array.isArray(point)) continue;
+          const [day, price] = point;
+          if (!Number.isSafeInteger(day) || day % DAY || day < cut || day > todayTime || !Number.isFinite(price) || price <= 0) continue;
+          if (day >= Math.floor(Date.now() / DAY) * DAY && copy.asOf > Date.now() + 60000) continue;
+          if (copy.asOf >= quoteAsOf || !merged.has(day)) merged.set(day, price);
+        }
+        marketPoints = [...merged].sort((a, b) => a[0] - b[0]);
+        if (copy.asOf <= Date.now() + 60000) quoteAsOf = Math.max(quoteAsOf, copy.asOf);
+      }
+      function loadQuotes() {
+        applyCopy(bundledQuotes);
+        try { applyCopy(JSON.parse(localStorage.getItem(marketKey))); } catch { /* Local storage may be unavailable for file URLs. */ }
+      }
+      async function getMarketJSON(url) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 9000);
+        try {
+          const response = await fetch(url, { signal: controller.signal, credentials: 'omit', cache: 'no-store' });
+          if (!response.ok) throw new Error('Bitstamp HTTP ' + response.status);
+          return await response.json();
+        } finally { clearTimeout(timer); }
+      }
+      async function fetchCloses(quotes, utcDay) {
+        // Refetch the latest month, the previous partial candle, and any missing days.
+        let first = cut;
+        while (first < utcDay && quotes.has(first)) first += DAY;
+        const lastSaved = marketPoints.at(-1)?.[0] ?? cut;
+        first = Math.max(cut, Math.min(first, lastSaved, utcDay - 30 * DAY));
+        let latestReceived = 0;
+        while (first <= utcDay) {
+          const last = Math.min(utcDay, first + 364 * DAY);
+          const url = new URL('https://www.bitstamp.net/api/v2/ohlc/btcusd/');
+          // Bitstamp uses the end parameter with a backwards-counted candle limit.
+          url.search = new URLSearchParams({
+            step: '86400', limit: String((last - first) / DAY + 2),
+            start: String(first / 1000), end: String(Math.floor(Math.min(last + DAY - 1, Date.now()) / 1000))
+          });
+          const data = (await getMarketJSON(url)).data;
+          if (!Array.isArray(data?.ohlc)) throw new Error('Bitstamp OHLC');
+          for (const candle of data.ohlc) {
+            const t = Number(candle.timestamp) * 1000, close = Number(candle.close);
+            if (!Number.isSafeInteger(t) || t % DAY || t < first || t > last || !Number.isFinite(close) ||
+                close <= 0 || !(Number(candle.volume) > 0)) continue;
+            quotes.set(t, close);
+            latestReceived = Math.max(latestReceived, t);
+          }
+          first = last + DAY;
+        }
+        return latestReceived;
+      }
+      function showMarketStatus(message) {
+        const last = marketPoints.at(-1);
+        const stamp = new Intl.DateTimeFormat('pl-PL', {
+          day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Warsaw'
+        });
+        const date = quoteAsOf > 0 && last && dayInWarsaw(quoteAsOf) === last[0] ? stamp.format(quoteAsOf)
+          : last ? formatDate(last[0]) : '';
+        marketStatus.textContent = ['Bitstamp BTC/USD', message, date].filter(Boolean).join(' · ');
+      }
+      function syncDay() {
+        const current = dayInWarsaw(Date.now());
+        if (current === todayTime) return;
+        todayTime = current;
+        maxExtent = Math.max(endTime, yearFromCut(10), todayTime);
+        const preset = buttons.find(button => button.getAttribute('aria-pressed') === 'true')?.dataset.range;
+        if (preset === 'compare' || preset === 'all') selectRange(preset);
+        else draw();
+      }
+      async function refreshMarket() {
+        syncDay();
+        if (refreshButton.disabled) return;
+        if (todayTime < cut) { showMarketStatus('Początek notowań 13 lis 2026'); return; }
+        refreshButton.disabled = true;
+        lastAttempt = Date.now();
+        showMarketStatus('Odświeżanie…');
+        const utcDay = Math.floor(Date.now() / DAY) * DAY;
+        const quotes = new Map(marketPoints);
+        const [candles, ticker] = await Promise.allSettled([
+          fetchCloses(quotes, utcDay),
+          getMarketJSON('https://www.bitstamp.net/api/v2/ticker/btcusd/?t=' + Math.floor(Date.now() / 60000))
+        ]);
+        let tradeTime = 0;
+        if (ticker.status === 'fulfilled') {
+          const t = Number(ticker.value?.timestamp) * 1000, price = Number(ticker.value?.last);
+          if (Number.isSafeInteger(t) && t >= cut && t <= Date.now() + 60000 && dayInWarsaw(t) === todayTime &&
+              t >= quoteAsOf && Number.isFinite(price) && price > 0) {
+            quotes.set(todayTime, price);
+            tradeTime = t;
+          }
+        }
+        const latestCandle = candles.status === 'fulfilled' ? candles.value : 0;
+        const hasNewData = tradeTime > 0 || latestCandle > 0;
+        marketPoints = [...quotes].sort((a, b) => a[0] - b[0]);
+        const newest = marketPoints.at(-1);
+        if (hasNewData) {
+          if (tradeTime) quoteAsOf = tradeTime;
+          else if (latestCandle === newest?.[0]) quoteAsOf = latestCandle === utcDay ? Date.now() : latestCandle + DAY - 1;
+          try {
+            localStorage.setItem(marketKey, JSON.stringify({source: 'Bitstamp', asOf: quoteAsOf, points: marketPoints}));
+          } catch { /* Quotes still work for this session. */ }
+        }
+        const incomplete = newest && marketPoints.length !== (newest[0] - cut) / DAY + 1;
+        let message = 'Ostatnie notowanie';
+        if (!hasNewData) message = newest ? 'Odświeżenie nieudane, zapisane notowania' : 'Brak połączenia z notowaniami';
+        else if (incomplete || candles.status === 'rejected') message = 'Częściowe notowania';
+        else if (newest?.[0] < todayTime) message = 'Ostatni dostępny dzień';
+        showMarketStatus(message);
+        refreshButton.disabled = false;
+        updatePrices();
+      }
+      refreshButton.addEventListener('click', refreshMarket);
+      function refreshIfDue() {
+        syncDay();
+        if (!document.hidden && Date.now() - lastAttempt >= updateInterval) refreshMarket();
+      }
+      setInterval(refreshIfDue, 60000);
+      document.addEventListener('visibilitychange', refreshIfDue);
+      window.addEventListener('online', refreshMarket);
+      loadQuotes();
       new ResizeObserver(resize).observe(c);
       resize();
-      selectRange('all');
+      selectRange('compare');
       updatePrices();
+      refreshMarket();
     })();
   </script>
 </body>
