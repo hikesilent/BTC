@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Interaktywny wykres ceny bitcoina w PLN z rekonstrukcją historii i trzema scenariuszami prognozy do grudnia 2035 roku.">
+  <title>Bitcoin (BTC / PLN) — historia i prognoza do 2035</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172235;
+      --muted: #59697e;
+      --line: #e5e9ef;
+      --soft: #f0f3f6;
+      --green: #12b981;
+      --forecast: #3868df;
+      font: 15px/1.45 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      color: var(--ink);
+      background: #fff;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(100%, 1280px); margin: 0 auto; padding: 38px clamp(16px, 4vw, 56px) 36px; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 30px; letter-spacing: -.045em; line-height: 1.15; }
+    h2 { font-size: 19px; line-height: 1.25; letter-spacing: -.035em; }
+    button, input, select { font: inherit; color: inherit; }
+    button, select, summary, label:has(input[type=checkbox]) { cursor: pointer; }
+    :focus-visible { outline: 2px solid #335cce; outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    .overview { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; padding-bottom: 24px; }
+    .asset { display: flex; gap: 10px; align-items: center; }
+    .pair { color: var(--muted); font-weight: 650; font-size: 13px; letter-spacing: .02em; }
+    #spot { display: block; margin: 10px 0 2px; font-size: clamp(32px, 4.1vw, 52px); font-weight: 680; letter-spacing: -.055em; line-height: 1.13; }
+    .metadata, .model-select label, .period, .range-note { color: var(--muted); font-size: 13px; }
+    .model-select { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+    .model-select label { font-weight: 550; }
+    select, input[type=number] { border-radius: 8px; border: 1px solid #d5dce5; background: white; }
+    select { padding: 7px 8px; font-size: 14px; font-weight: 620; }
+    .chart-panel { border-block: 1px solid var(--line); }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 17px 0 15px; }
+    .period { margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .ranges { display: inline-flex; gap: 2px; padding: 4px; background: var(--soft); border-radius: 10px; }
+    .ranges button { touch-action: manipulation; background: transparent; color: var(--muted); border: 0; border-radius: 7px; padding: 7px 12px; font-size: 14px; font-weight: 650; }
+    .ranges button:hover { color: var(--ink); }
+    .ranges [aria-pressed=true] { color: var(--ink); background: white; box-shadow: 0 1px 4px #18233821; }
+    .chart { position: relative; }
+    canvas { display: block; width: 100%; height: clamp(300px, 48vh, 550px); touch-action: none; cursor: crosshair; }
+    canvas:active { cursor: grabbing; }
+    .tip { position: absolute; pointer-events: none; z-index: 1; background: white; padding: 9px 13px; border: 1px solid #e0e5eb; border-radius: 9px; box-shadow: 0 4px 16px #13223815; }
+    .tip span { display: block; color: var(--muted); font-size: 12px; }
+    .tip strong { display: block; font-size: 16px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .chart-footer, .legend, .legend span { display: flex; align-items: center; }
+    .chart-footer { justify-content: space-between; gap: 8px 18px; flex-wrap: wrap; padding: 10px 0 17px; }
+    .legend { gap: 18px; color: var(--muted); font-size: 13px; }
+    .legend span { gap: 6px; }
+    .legend i { width: 21px; border-top: 3px solid var(--green); }
+    .legend .forecast-key { border-top: 3px dashed var(--forecast); }
+    .range-note { margin: 0; }
+    .points { margin: 22px 0; }
+    .points h2 { font-size: 16px; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); margin: 14px 0 0; }
+    .metrics div { padding: 0 18px; border-left: 1px solid var(--line); }
+    .metrics div:first-child { padding-left: 0; border: 0; }
+    dt { color: var(--muted); font-size: 13px; }
+    dd { margin: 3px 0 0; font-size: clamp(17px, 2vw, 24px); font-weight: 650; line-height: 1.25; letter-spacing: -.035em; }
+    details { border-block-start: 1px solid var(--line); }
+    summary { width: fit-content; padding: 12px 0; font-weight: 620; font-size: 14px; }
+    .settings { padding: 0 0 14px; max-width: 860px; color: var(--muted); font-size: 13px; }
+    .fields { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; padding: 4px 0 12px; }
+    .fields label { display: flex; align-items: center; gap: 6px; }
+    input[type=number] { width: 74px; padding: 5px 7px; }
+    input[type=checkbox] { accent-color: #07805b; width: 16px; height: 16px; }
+    .settings p + p { margin-top: 7px; }
+    .sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (max-width: 650px) {
+      main { padding: 22px 14px; }
+      h1 { font-size: 23px; }
+      .overview { gap: 8px; padding-bottom: 16px; }
+      .asset { gap: 7px; }
+      .pair, .metadata, .model-select label, .range-note { font-size: 12px; }
+      .model-select { width: 124px; flex: 0 0 124px; }
+      .model-select select { min-width: 0; width: 100%; font-size: 13px; }
+      .toolbar { gap: 9px; padding: 13px 0 9px; }
+      .ranges button { padding: 7px 10px; }
+      canvas { height: clamp(280px, 44svh, 390px); }
+      .metrics div { padding: 0 8px; }
+      dt { font-size: 12px; }
+      .points { margin: 16px 0; }
+    }
+    @media (max-width: 420px) {
+      .ranges { width: 100%; }
+      .ranges button { flex: 1 1 auto; }
+      #spot { font-size: 30px; }
+      .metrics { grid-template-columns: 1fr; gap: 9px; }
+      .metrics div, .metrics div:first-child { display: flex; justify-content: space-between; align-items: baseline; border: 0; padding: 0; }
+      dd { font-size: 17px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="overview">
+      <div>
+        <div class="asset"><h1>Bitcoin</h1><span class="pair">BTC / PLN</span></div>
+        <strong id="spot">273 883,44 zł</strong>
+        <p class="metadata">Ostatnia cena w rekonstrukcji · <time datetime="2026-11-13">13.11.2026</time></p>
+      </div>
+      <div class="model-select">
+        <label for="scenario">Scenariusz prognozy</label>
+        <select id="scenario">
+          <option value="base">Bazowy</option>
+          <option value="bear">Głęboka bessa</option>
+          <option value="bull">Silna hossa</option>
+        </select>
+      </div>
+    </header>
+    <section class="chart-panel" aria-labelledby="chartTitle">
+      <div class="toolbar">
+        <div>
+          <h2 id="chartTitle">Wykres ceny</h2>
+          <p id="period" class="period" aria-live="polite"></p>
+        </div>
+        <div class="ranges" role="group" aria-label="Zakres wokół początku prognozy">
+          <button type="button" data-range="1" aria-pressed="false">1Y</button>
+          <button type="button" data-range="3" aria-pressed="false">3Y</button>
+          <button type="button" data-range="5" aria-pressed="false">5Y</button>
+          <button type="button" data-range="10" aria-pressed="false">10Y</button>
+          <button type="button" data-range="all" aria-pressed="true">Wszystko</button>
+        </div>
+      </div>
+      <div class="chart">
+        <canvas id="chart" tabindex="0" role="img" aria-label="Wykres ceny bitcoina w złotych" aria-describedby="period chartHelp">Wykres ceny bitcoina. Wartości dla wybranego scenariusza znajdują się pod wykresem.</canvas>
+        <div id="tip" class="tip" hidden><span id="tipDate"></span><strong id="tipPrice"></strong></div>
+      </div>
+      <div class="chart-footer">
+        <div class="legend"><span><i></i>Historia</span><span id="forecastLegend"><i class="forecast-key"></i>Prognoza</span></div>
+        <p id="rangeNote" class="range-note"></p>
+      </div>
+      <p class="sr" id="chartHelp">Wskaż dzień, aby odczytać cenę. Strzałki w lewo i w prawo zmieniają datę. Wciśnij Escape, aby zamknąć odczyt. Przeciągaj, aby przesunąć wykres. Kółko myszy lub dwa palce zmieniają powiększenie.</p>
+      <p class="sr" id="keyboardPrice" role="status"></p>
+    </section>
+    <section class="points" aria-labelledby="pointsTitle">
+      <h2 id="pointsTitle">Punkty prognozy</h2>
+      <dl class="metrics">
+        <div><dt>Dołek · kwiecień 2027</dt><dd id="low27">—</dd></div>
+        <div><dt>Szczyt · wrzesień 2029</dt><dd id="peak29">—</dd></div>
+        <div><dt>Szczyt · październik 2033</dt><dd id="peak33">—</dd></div>
+      </dl>
+    </section>
+    <details>
+      <summary>Ustawienia i dane modelu</summary>
+      <div class="settings">
+        <div class="fields">
+          <label>Kurs USD/PLN <input id="fx" type="number" step="0.05" min="2" max="8" value="4.00"></label>
+          <label><input id="forecast" type="checkbox" checked> Pokaż prognozę</label>
+          <label><input id="upper" type="checkbox"> Górna granica kanału</label>
+          <label><input id="lower" type="checkbox"> Dolne wsparcie</label>
+        </div>
+        <p>Historia do 13 listopada 2026 r. to przybliżona rekonstrukcja z wybranych punktów w USD. Późniejsze ceny są symulacją. Jeden wybrany kurs USD/PLN przelicza cały wykres.</p>
+        <p>Model zakłada 1064 dni od dołka do szczytu i 364 dni od szczytu do dołka, łącznie 1428 dni. Granice kanału są ręcznie dobrane.</p>
+        <p>Wskaż lub dotknij linii, żeby odczytać cenę. Przeciągnij, żeby przesunąć widok. Powiększenie zmienisz kółkiem myszy lub dwoma palcami.</p>
+      </div>
+    </details>
+  </main>
+  <script>
+    (() => {
+      'use strict';
+      const byId = id => document.getElementById(id);
+      const c = byId('chart');
+      const ctx = c.getContext('2d');
+      const forecastControl = byId('forecast');
+      const upperControl = byId('upper');
+      const lowerControl = byId('lower');
+      const fxInput = byId('fx');
+      const DAY = 864e5;
+      const dt = date => Date.parse(date + 'T00:00:00Z');
+      let scenario = 'base', fx = 4;
+      const toPoints = values => values.map(([date, value]) => [dt(date), value]);
+      const historical = toPoints([
+        ['2011-01-01', 0.3],
+        ['2011-06-01', 30],
+        ['2011-11-01', 2],
+        ['2012-12-01', 13],
+        ['2013-04-01', 240],
+        ['2013-12-01', 1100],
+        ['2015-01-14', 175],
+        ['2016-07-01', 650],
+        ['2017-06-01', 2500],
+        ['2017-12-17', 19666],
+        ['2018-02-01', 8500],
+        ['2018-06-01', 6250],
+        ['2018-12-15', 3200],
+        ['2019-06-01', 13000],
+        ['2019-12-01', 7300],
+        ['2020-03-15', 5200],
+        ['2020-12-01', 19000],
+        ['2021-04-14', 64000],
+        ['2021-07-20', 30000],
+        ['2021-11-10', 69000],
+        ['2022-06-01', 20000],
+        ['2022-11-21', 15500],
+        ['2023-07-01', 30500],
+        ['2024-03-14', 73000],
+        ['2024-09-01', 59000],
+        ['2024-12-15', 105000],
+        ['2025-04-01', 82000],
+        ['2025-10-01', 120000],
+        ['2026-02-01', 75000],
+        ['2026-05-01', 95000],
+        ['2026-08-01', 62000],
+        ['2026-11-13', 68470.86]
+      ]);
+
+      function anchors() {
+        const multiplier = scenario === 'bear' ? 0.72 : scenario === 'bull' ? 1.4 : 1;
+        return toPoints([
+          ['2026-11-13', 68470.86],
+          ['2027-01-01', scenario === 'bear' ? 39000 : scenario === 'bull' ? 68000 : 52000],
+          ['2027-04-01', scenario === 'bear' ? 32000 : scenario === 'bull' ? 59000 : 44000],
+          ['2027-09-01', scenario === 'bear' ? 47000 : scenario === 'bull' ? 80000 : 62000],
+          ['2028-03-01', 84000 * multiplier],
+          ['2028-07-01', 67000 * multiplier],
+          ['2028-12-01', 112000 * multiplier],
+          ['2029-04-01', 90000 * multiplier],
+          ['2029-09-01', 168000 * multiplier],
+          ['2029-12-01', 133000 * multiplier],
+          ['2030-04-01', 100000 * multiplier],
+          ['2030-09-01', 71000 * multiplier],
+          ['2030-12-01', 65000 * multiplier],
+          ['2031-06-01', 83000 * multiplier],
+          ['2031-12-01', 76000 * multiplier],
+          ['2032-06-01', 110000 * multiplier],
+          ['2032-10-01', 96000 * multiplier],
+          ['2033-04-01', 153000 * multiplier],
+          ['2033-08-01', 128000 * multiplier],
+          ['2033-10-01', 228000 * multiplier],
+          ['2034-02-01', 165000 * multiplier],
+          ['2034-06-01', 118000 * multiplier],
+          ['2034-10-01', 95000 * multiplier],
+          ['2035-03-01', 124000 * multiplier],
+          ['2035-07-01', 106000 * multiplier],
+          ['2035-12-01', 148000 * multiplier]
+        ]);
+      }
+
+      // Preserve the original reconstruction, including its deterministic fluctuations between anchors.
+      function detail(points, steps, amplitude) {
+        const out = [];
+        for (let i = 0; i < points.length - 1; i++) {
+          const [start, startValue] = points[i];
+          const [end, endValue] = points[i + 1];
+          for (let j = 0; j < steps; j++) {
+            const f = j / steps;
+            const t = start + (end - start) * f;
+            const value = startValue + (endValue - startValue) * f;
+            const wobble = Math.sin(Math.PI * f) *
+              (Math.sin(i * 8.7 + j * 2.31) * 0.57 + Math.sin(i * 5.8 + j * 4.41) * 0.3);
+            out.push([t, Math.max(0.01, value + Math.min(startValue, endValue) * amplitude * wobble)]);
+          }
+        }
+        out.push(points[points.length - 1]);
+        return out;
+      }
+
+      const hist = detail(historical, 12, 0.15);
+      let future = detail(anchors(), 16, 0.14);
+      const startTime = hist[0][0];
+      const cut = hist[hist.length - 1][0];
+      const endTime = future[future.length - 1][0];
+      const yearFromCut = years => {
+        const date = new Date(cut);
+        return date.setUTCFullYear(date.getUTCFullYear() + years);
+      };
+      const maxExtent = Math.max(endTime, yearFromCut(10));
+      let viewA = startTime, viewB = endTime;
+
+      function valAt(t, series) {
+        if (t <= series[0][0]) return series[0][1];
+        for (let i = 1; i < series.length; i++) {
+          const [right, rightValue] = series[i];
+          if (t > right) continue;
+          const [left, leftValue] = series[i - 1];
+          return leftValue + (rightValue - leftValue) * ((t - left) / (right - left));
+        }
+        return series[series.length - 1][1];
+      }
+
+      function upper(t) {
+        const years = Math.max(0, (t - dt('2017-12-01')) / (365.25 * DAY));
+        return 25000 + 50000 * Math.pow(years / 4.3, 0.75);
+      }
+      function lower(t) {
+        const years = Math.max(0, (t - dt('2018-12-01')) / (365.25 * DAY));
+        return 3000 + years * 7100;
+      }
+
+      const dates = new Intl.DateTimeFormat('pl-PL', {
+        day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'
+      });
+      const prices = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 2 });
+      const formatDate = t => dates.format(t);
+      const formatPrice = price => prices.format(price) + ' zł';
+
+      function layout() {
+        const left = 2;
+        const top = 14;
+        const right = Math.max(left + 1, c.clientWidth - (c.clientWidth < 480 ? 66 : 83));
+        const bottom = Math.max(top + 1, c.clientHeight - 36);
+        return { left, right, top, bottom, width: right - left, height: bottom - top };
+      }
+
+      function visiblePoints(series) {
+        const start = Math.max(viewA, series[0][0]);
+        const end = Math.min(viewB, series[series.length - 1][0]);
+        if (start > end) return [];
+        const points = [[start, valAt(start, series)]];
+        for (const point of series) {
+          if (point[0] > start && point[0] < end) points.push(point);
+        }
+        if (end > start) points.push([end, valAt(end, series)]);
+        return points;
+      }
+
+      function channelPoints(valueAtTime, firstDate) {
+        const first = Math.max(firstDate, viewA);
+        const last = Math.min(dt('2036-01-01'), viewB);
+        if (last < first) return [];
+        const points = [];
+        for (let t = first; t < last; t += 25 * DAY) points.push([t, valueAtTime(t)]);
+        points.push([last, valueAtTime(last)]);
+        return points;
+      }
+
+      const axisNumber = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 2 });
+      const axisMonth = new Intl.DateTimeFormat('pl-PL', {
+        month: 'short', year: 'numeric', timeZone: 'UTC'
+      });
+
+      function compactPrice(value) {
+        if (value >= 1000000) return axisNumber.format(value / 1000000) + ' mln';
+        if (value >= 1000) return axisNumber.format(value / 1000) + ' tys.';
+        return axisNumber.format(value);
+      }
+
+      function priceScale(prices, height) {
+        const low = Math.min(...prices);
+        const high = Math.max(...prices);
+        const range = high - low || Math.max(high * 0.1, 0.1);
+        const minPrice = Math.max(0, low - range * 0.06);
+        const maxPrice = high + range * 0.08;
+        const targetSteps = Math.max(3, Math.min(7, Math.floor(height / 66)));
+        const roughStep = (maxPrice - minPrice) / targetSteps;
+        const power = 10 ** Math.floor(Math.log10(roughStep));
+        const step = [1, 2, 2.5, 5, 10].map(n => n * power)
+          .reduce((a, b) => Math.abs(a - roughStep) <= Math.abs(b - roughStep) ? a : b);
+        // Keep the headroom small even when a rounded tick falls far above the peak.
+        return { minPrice, maxPrice, step };
+      }
+
+      function drawDateAxis(plot, xAt) {
+        const availableLabels = Math.max(2, Math.floor(plot.width / 80));
+        const months = (viewB - viewA) / (30.4375 * DAY);
+        const step = [1, 2, 3, 6, 12, 24, 36, 60, 120].find(n => n >= months / availableLabels) || 120;
+        const start = new Date(viewA);
+        const firstMonth = start.getUTCFullYear() * 12 + start.getUTCMonth();
+        ctx.fillStyle = '#68758b';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        let lastEdge = -Infinity;
+        for (let index = Math.ceil(firstMonth / step) * step; ; index += step) {
+          const time = Date.UTC(Math.floor(index / 12), index % 12, 1);
+          if (time > viewB) break;
+          if (time < viewA) continue;
+          const label = step >= 12 ? String(new Date(time).getUTCFullYear()) : axisMonth.format(time).replace('.', '');
+          const half = ctx.measureText(label).width / 2;
+          const x = Math.max(plot.left + half, Math.min(plot.right - half, xAt(time)));
+          if (x - half < lastEdge + 8) continue;
+          ctx.fillText(label, x, plot.bottom + 22);
+          lastEdge = x + half;
+        }
+      }
+
+      const palette = getComputedStyle(document.documentElement);
+      const historyColor = palette.getPropertyValue('--green').trim();
+      const forecastColor = palette.getPropertyValue('--forecast').trim();
+
+      function drawChart(hoverTime) {
+        const plot = layout();
+        ctx.save();
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.clientWidth, c.clientHeight);
+        ctx.font = '12px system-ui, sans-serif';
+        const xAt = t => plot.left + (t - viewA) / (viewB - viewA) * plot.width;
+        const historyPoints = visiblePoints(hist);
+        const forecastPoints = forecastControl.checked ? visiblePoints(future) : [];
+        const upperPoints = upperControl.checked ? channelPoints(upper, dt('2017-12-01')) : [];
+        const lowerPoints = lowerControl.checked ? channelPoints(lower, dt('2018-12-01')) : [];
+        const prices = [...historyPoints, ...forecastPoints, ...upperPoints, ...lowerPoints].map(p => p[1] * fx);
+        drawDateAxis(plot, xAt);
+        if (!prices.length) {
+          ctx.textAlign = 'center';
+          ctx.fillText('Brak danych w tym zakresie', plot.left + plot.width / 2, plot.top + plot.height / 2);
+          ctx.restore();
+          return null;
+        }
+
+        const { minPrice, maxPrice, step } = priceScale(prices, plot.height);
+        const yAt = price => plot.bottom - (price - minPrice) / (maxPrice - minPrice) * plot.height;
+        function priceAt(t) {
+          if (t == null || t < hist[0][0] || t > future[future.length - 1][0]) return null;
+          if (t > cut && !forecastControl.checked) return null;
+          return valAt(t, t <= cut ? hist : future) * fx;
+        }
+        const lastPrice = priceAt(viewB);
+        const tagY = lastPrice === null ? null : Math.max(plot.top + 10, Math.min(plot.bottom - 10, yAt(lastPrice)));
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        for (let n = Math.ceil(minPrice / step); n <= Math.floor(maxPrice / step); n++) {
+          const price = n * step;
+          const y = yAt(price);
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = '#e9edf0';
+          ctx.beginPath();
+          ctx.moveTo(plot.left, y);
+          ctx.lineTo(plot.right, y);
+          ctx.stroke();
+          if (tagY === null || Math.abs(y - tagY) > 20) {
+            ctx.fillStyle = '#68758b';
+            ctx.fillText(compactPrice(price), plot.right + 8, y);
+          }
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(plot.left, plot.top, plot.width, plot.height);
+        ctx.clip();
+        function linePath(points) {
+          ctx.beginPath();
+          ctx.moveTo(xAt(points[0][0]), yAt(points[0][1] * fx));
+          for (let i = 1; i < points.length; i++) ctx.lineTo(xAt(points[i][0]), yAt(points[i][1] * fx));
+        }
+        function stroke(points, color, width, dash) {
+          if (points.length < 2) return;
+          linePath(points);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.setLineDash(dash);
+          ctx.stroke();
+        }
+        for (const [points, color] of [[historyPoints, historyColor], [forecastPoints, forecastColor]]) {
+          if (points.length < 2) continue;
+          const gradient = ctx.createLinearGradient(0, plot.top, 0, plot.bottom);
+          gradient.addColorStop(0, color + '45');
+          gradient.addColorStop(0.65, color + '1f');
+          gradient.addColorStop(1, color + '06');
+          linePath(points);
+          ctx.lineTo(xAt(points[points.length - 1][0]), plot.bottom);
+          ctx.lineTo(xAt(points[0][0]), plot.bottom);
+          ctx.closePath();
+          ctx.fillStyle = gradient;
+          ctx.fill();
+        }
+        stroke(upperPoints, '#dc6972', 1.5, [6, 5]);
+        stroke(lowerPoints, '#dc6972', 1.5, [6, 5]);
+        stroke(historyPoints, historyColor, 2.2, []);
+        stroke(forecastPoints, forecastColor, 2.2, [5, 3.5]);
+        const hoveredPrice = hoverTime >= viewA && hoverTime <= viewB ? priceAt(hoverTime) : null;
+        let hover = null;
+        if (hoveredPrice !== null) {
+          hover = { x: xAt(hoverTime), y: yAt(hoveredPrice), price: hoveredPrice };
+          ctx.strokeStyle = '#83958f';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 4]);
+          ctx.beginPath();
+          ctx.moveTo(hover.x, plot.top);
+          ctx.lineTo(hover.x, plot.bottom);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        if (lastPrice !== null) {
+          const label = compactPrice(lastPrice);
+          ctx.font = '600 11px system-ui, sans-serif';
+          const w = Math.min(c.clientWidth - plot.right, Math.ceil(ctx.measureText(label).width) + 10);
+          ctx.fillStyle = viewB > cut ? forecastColor : '#07845f';
+          ctx.beginPath();
+          ctx.roundRect(plot.right, tagY - 10, w, 20, 4);
+          ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.textAlign = 'center';
+          ctx.fillText(label, plot.right + w / 2, tagY, w - 6);
+        }
+        ctx.restore();
+        return hover;
+      }
+
+      const buttons = [...document.querySelectorAll('[data-range]')];
+      const tip = byId('tip');
+      let hoverTime = null;
+
+      function draw() {
+        const hovered = drawChart(hoverTime);
+        tip.hidden = !hovered;
+        if (!hovered) return;
+        byId('tipDate').textContent = formatDate(hoverTime) + (hoverTime <= cut ? ' · Historia' : ' · Prognoza');
+        byId('tipPrice').textContent = formatPrice(hovered.price);
+        const maxX = c.clientWidth - tip.offsetWidth;
+        const x = hovered.x + 14 < maxX ? hovered.x + 14 : hovered.x - tip.offsetWidth - 14;
+        tip.style.left = Math.max(0, Math.min(maxX, x)) + 'px';
+        tip.style.top = Math.max(0, Math.min(c.clientHeight - tip.offsetHeight, hovered.y - tip.offsetHeight / 2)) + 'px';
+      }
+
+      function updatePeriod() {
+        byId('period').textContent = formatDate(viewA) + ' – ' + formatDate(viewB);
+        byId('forecastLegend').hidden = !forecastControl.checked;
+        byId('rangeNote').textContent = !forecastControl.checked ? 'Prognoza ukryta'
+          : viewB > endTime ? 'Koniec prognozy · ' + formatDate(endTime)
+          : 'Początek prognozy · ' + formatDate(cut);
+      }
+      function selectRange(key) {
+        const all = key === 'all';
+        viewA = all ? startTime : yearFromCut(-Number(key));
+        viewB = all ? endTime : yearFromCut(Number(key));
+        for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.range === key));
+        hoverTime = null;
+        updatePeriod();
+        draw();
+      }
+      for (const button of buttons) button.addEventListener('click', () => selectRange(button.dataset.range));
+
+      function updatePrices() {
+        byId('spot').textContent = formatPrice(hist[hist.length - 1][1] * fx);
+        for (const [id, date] of [['low27', '2027-04-01'], ['peak29', '2029-09-01'], ['peak33', '2033-10-01']]) {
+          byId(id).textContent = formatPrice(valAt(dt(date), future) * fx);
+        }
+        draw();
+      }
+      byId('scenario').addEventListener('change', event => {
+        scenario = event.target.value;
+        future = detail(anchors(), 16, 0.14);
+        updatePrices();
+      });
+      fxInput.addEventListener('input', () => {
+        const entered = fxInput.valueAsNumber;
+        if (Number.isFinite(entered) && entered >= 2 && entered <= 8) {
+          fx = entered;
+          updatePrices();
+        }
+      });
+      fxInput.addEventListener('blur', () => {
+        if (Number.isFinite(fxInput.valueAsNumber)) fx = Math.max(2, Math.min(8, fxInput.valueAsNumber));
+        fxInput.value = String(fx);
+        updatePrices();
+      });
+      for (const control of [upperControl, lowerControl, forecastControl]) {
+        control.addEventListener('change', () => {
+          hoverTime = null;
+          updatePeriod();
+          draw();
+        });
+      }
+
+      function resize() {
+        const dpr = Math.min(3, window.devicePixelRatio || 1);
+        c.width = Math.round(c.clientWidth * dpr);
+        c.height = Math.round(c.clientHeight * dpr);
+        if (!c.clientWidth || !c.clientHeight) return;
+        ctx.setTransform(c.width / c.clientWidth, 0, 0, c.height / c.clientHeight, 0, 0);
+        draw();
+      }
+      function positionRatio(clientX) {
+        const plot = layout();
+        return (clientX - c.getBoundingClientRect().left - plot.left) / plot.width;
+      }
+      function inspect(event) {
+        const ratio = positionRatio(event.clientX);
+        const y = event.clientY - c.getBoundingClientRect().top;
+        const plot = layout();
+        hoverTime = ratio >= 0 && ratio <= 1 && y >= plot.top && y <= plot.bottom
+          ? viewA + ratio * (viewB - viewA) : null;
+        draw();
+      }
+      function setViewport(start, span) {
+        span = Math.max(120 * DAY, Math.min(maxExtent - startTime, span));
+        const nextStart = Math.max(startTime, Math.min(maxExtent - span, start));
+        if (viewA === nextStart && viewB === nextStart + span) return;
+        viewA = nextStart;
+        viewB = nextStart + span;
+        for (const button of buttons) button.setAttribute('aria-pressed', 'false');
+        hoverTime = null;
+        updatePeriod();
+        draw();
+      }
+      function zoomAt(anchor, ratio, span) {
+        const limited = Math.max(120 * DAY, Math.min(maxExtent - startTime, span));
+        setViewport(anchor - limited * ratio, limited);
+      }
+      const pointers = new Map();
+      let gesture = null;
+      function startGesture() {
+        const [a, b] = pointers.values();
+        if (!a) { gesture = null; return; }
+        const span = viewB - viewA;
+        if (!b) {
+          gesture = { startX: a.x, startTime: viewA, span, moved: false };
+          return;
+        }
+        const distance = Math.max(1, Math.abs(b.x - a.x));
+        const ratio = positionRatio((a.x + b.x) / 2);
+        gesture = { distance, anchor: viewA + span * ratio, span };
+        hoverTime = null;
+        draw();
+      }
+      c.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || pointers.size >= 2) return;
+        c.setPointerCapture(event.pointerId);
+        pointers.set(event.pointerId, { x: event.clientX });
+        startGesture();
+        if (pointers.size === 1) inspect(event);
+      });
+      c.addEventListener('pointermove', event => {
+        if (!pointers.has(event.pointerId)) {
+          if (!pointers.size && event.pointerType === 'mouse') inspect(event);
+          return;
+        }
+        pointers.set(event.pointerId, { x: event.clientX });
+        const [a, b] = pointers.values();
+        if (b) {
+          const ratio = positionRatio((a.x + b.x) / 2);
+          zoomAt(gesture.anchor, ratio, gesture.span * gesture.distance / Math.max(1, Math.abs(a.x - b.x)));
+        } else {
+          const delta = event.clientX - gesture.startX;
+          if (Math.abs(delta) > 3) gesture.moved = true;
+          if (gesture.moved) setViewport(gesture.startTime - delta / layout().width * gesture.span, gesture.span);
+        }
+      });
+      function release(event) {
+        if (!pointers.delete(event.pointerId)) return;
+        if (event.type === 'pointercancel') { hoverTime = null; draw(); }
+        startGesture();
+      }
+      c.addEventListener('pointerup', release);
+      c.addEventListener('pointercancel', release);
+      c.addEventListener('lostpointercapture', release);
+      c.addEventListener('pointerleave', event => {
+        if (!pointers.size && event.pointerType === 'mouse') { hoverTime = null; draw(); }
+      });
+      document.addEventListener('pointerdown', event => {
+        if (event.target !== c && hoverTime !== null) { hoverTime = null; draw(); }
+      });
+      c.addEventListener('wheel', event => {
+        if (!event.deltaY) return;
+        const ratio = positionRatio(event.clientX);
+        if (ratio < 0 || ratio > 1) return;
+        event.preventDefault();
+        const span = viewB - viewA;
+        zoomAt(viewA + span * ratio, ratio, span * (event.deltaY < 0 ? 1 / 1.2 : 1.2));
+      }, { passive: false });
+      c.addEventListener('keydown', event => {
+        if (event.key === 'Escape') { hoverTime = null; draw(); return; }
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const first = Math.max(viewA, startTime);
+        const last = Math.min(viewB, forecastControl.checked ? endTime : cut);
+        if (last < first) return;
+        const previous = hoverTime ?? Math.max(first, Math.min(cut, last));
+        let next = previous + (event.key === 'ArrowLeft' ? -DAY : DAY);
+        if (event.key === 'Home') next = first;
+        if (event.key === 'End') next = last;
+        hoverTime = Math.min(last, Math.max(first, next));
+        draw();
+        byId('keyboardPrice').textContent = byId('tipDate').textContent + ' · ' + byId('tipPrice').textContent;
+      });
+      c.addEventListener('blur', () => { hoverTime = null; draw(); });
+      new ResizeObserver(resize).observe(c);
+      resize();
+      selectRange('all');
+      updatePrices();
+    })();
+  </script>
+</body>
+</html>
